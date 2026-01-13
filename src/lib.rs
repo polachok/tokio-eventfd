@@ -6,7 +6,7 @@
 //! that is maintained by the kernel.
 use std::io::{self, Read, Result, Write};
 use std::os::fd::{AsFd, BorrowedFd};
-use std::os::unix::io::{AsRawFd, FromRawFd, RawFd};
+use std::os::unix::io::{AsRawFd, FromRawFd, RawFd, OwnedFd};
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
@@ -112,6 +112,20 @@ impl FromRawFd for EventFd {
 impl AsFd for EventFd {
     fn as_fd(&self) -> BorrowedFd {
         self.0.as_fd()
+    }
+}
+
+impl From<EventFd> for OwnedFd {
+    fn from(val: EventFd) -> OwnedFd {
+        // Deregister the AsyncFd and get the Inner.
+        let inner = val.0.into_inner();
+        // Store the fd in a local variable so we can return it.
+        let fd = inner.0;
+        // Don't run the destructor for Inner as it closes the fd.
+        std::mem::forget(inner);
+        // Return the fd.
+        // SAFETY: We've just moved it from the EventFd.
+        unsafe {OwnedFd::from_raw_fd(fd)}
     }
 }
 
